@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "model:pull": "ollama pull qwen2.5:0.5b"
   },
   "dependencies": {
     "next": "16.4.6",

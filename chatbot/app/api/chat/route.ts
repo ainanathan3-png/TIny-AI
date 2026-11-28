@@ -10,10 +10,9 @@ type ChatMessage = {
 };
 
 export async function POST(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+  if (process.env.VERCEL) {
     return NextResponse.json(
-      { error: "The chatbot is not configured yet. Add OPENAI_API_KEY to the server environment." },
+      { error: "Local AI runs only on your computer. Start the app at http://localhost:3000 with Ollama running." },
       { status: 503 },
     );
   }
@@ -58,52 +57,54 @@ export async function POST(request: Request) {
     messages.push({ role: item.role, content });
   }
 
-  let providerResponse: Response;
+  let ollamaResponse: Response;
   try {
-    providerResponse = await fetch("https://api.openai.com/v1/responses", {
+    ollamaResponse = await fetch("http://127.0.0.1:11434/api/chat", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-        instructions: "You are Tiny AI, a friendly and helpful assistant. Be clear, concise, and honest.",
-        input: messages,
-        max_output_tokens: 500,
-        store: false,
+        model: "qwen2.5:0.5b",
+        messages: [
+          {
+            role: "system",
+            content: "You are Tiny AI, a friendly and helpful assistant. Be clear, concise, and honest.",
+          },
+          ...messages,
+        ],
+        stream: false,
+        options: {
+          num_predict: 500,
+          temperature: 0.7,
+        },
       }),
       cache: "no-store",
     });
   } catch (error) {
-    console.error("Unable to reach the OpenAI API:", error);
+    console.error("Unable to reach the local Ollama service:", error);
     return NextResponse.json(
-      { error: "Couldn't reach the AI service. Check the server connection and try again." },
-      { status: 502 },
+      { error: "Ollama is not running. Install Ollama, run `ollama pull qwen2.5:0.5b`, then try again." },
+      { status: 503 },
     );
   }
 
   let result: unknown;
   try {
-    result = await providerResponse.json();
+    result = await ollamaResponse.json();
   } catch {
-    return NextResponse.json({ error: "The AI service returned an unreadable response." }, { status: 502 });
+    return NextResponse.json({ error: "Ollama returned an unreadable response." }, { status: 502 });
   }
 
-  if (!providerResponse.ok) {
-    const status = providerResponse.status === 401 ? 503 : 502;
-    const error =
-      providerResponse.status === 401
-        ? "The AI API key was rejected. Check OPENAI_API_KEY in the server settings."
-        : providerResponse.status === 429
-          ? "The AI usage limit was reached. Check your API account's billing and limits."
-          : "The AI service returned an error. Check the server logs and try again.";
+  if (!ollamaResponse.ok) {
+    const status = ollamaResponse.status === 404 ? 503 : 502;
+    const error = ollamaResponse.status === 404
+      ? "The Qwen model is not installed. Run `ollama pull qwen2.5:0.5b` and try again."
+      : `Ollama returned an error (HTTP ${ollamaResponse.status}). Check that the local service is running.`;
     return NextResponse.json({ error }, { status });
   }
 
   const reply = getReply(result);
   if (!reply) {
-    return NextResponse.json({ error: "The AI service returned an empty reply." }, { status: 502 });
+    return NextResponse.json({ error: "The local model returned an empty reply." }, { status: 502 });
   }
 
   return NextResponse.json({ reply });
@@ -114,21 +115,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function getReply(value: unknown): string {
-  if (!isRecord(value) || !Array.isArray(value.output)) {
+  if (!isRecord(value) || !isRecord(value.message) || typeof value.message.content !== "string") {
     return "";
   }
-
-  return value.output
-    .flatMap((item) => {
-      if (!isRecord(item) || !Array.isArray(item.content)) {
-        return [];
-      }
-      return item.content.flatMap((part) =>
-        isRecord(part) && part.type === "output_text" && typeof part.text === "string"
-          ? [part.text]
-          : [],
-      );
-    })
-    .join("")
-    .trim();
+  return value.message.content.trim();
 }

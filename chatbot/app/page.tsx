@@ -115,7 +115,7 @@ export default function Home() {
           <span>Tiny AI</span>
         </Link>
         <div className={styles.headerActions}>
-          <span className={styles.status}><span /> AI assistant</span>
+          <span className={styles.status}><span /> On-device AI</span>
           {hasMessages && (
             <button className={styles.newChatButton} onClick={startNewChat} type="button">
               New chat
@@ -200,7 +200,7 @@ export default function Home() {
           </button>
         </form>
         <p className={styles.disclaimer}>
-          Tiny AI can make mistakes. Avoid sharing sensitive information.
+          Runs locally with Ollama. Tiny AI can make mistakes.
         </p>
       </div>
     </main>
